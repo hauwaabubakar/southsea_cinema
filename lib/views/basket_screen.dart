@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:southsea_cinema/constants.dart';
+import 'package:southsea_cinema/database/cinema_db.dart';
 import 'package:southsea_cinema/models/basket_item.dart';
+import 'package:southsea_cinema/models/booking.dart';
 import 'package:southsea_cinema/repositories/basket_repository.dart';
 import 'package:southsea_cinema/widgets/nav_drawer.dart';
 import 'package:southsea_cinema/widgets/primary_button.dart';
 
-// Worksheet 5, Ex 5: the basket page ("MY ORDER"). It reads the shared
-// BasketRepository and lets the customer remove tickets or buy them.
+// Worksheet 5, Ex 5: the basket page ("MY ORDER").
+// Worksheet 7, Ex 4: BUY TICKETS now SAVES a numbered booking in SQLite, and
+// the page lists past bookings underneath.
 //
-// It is stateful because removing an item or buying changes what is
-// shown, and setState tells Flutter to redraw.
+// It is stateful because the page changes while it is used: tickets are
+// removed, bookings load, and messages appear. setState redraws it.
 class BasketScreen extends StatefulWidget {
   const BasketScreen({super.key});
 
@@ -26,9 +29,111 @@ class _BasketScreenState extends State<BasketScreen> {
   static const double _priceColumnWidth = 64.0;
   static const double _deleteColumnWidth = 56.0;
 
-  // Shown after buying. Buying empties the basket, so without this the
-  // customer would only see "Your basket is empty" with no confirmation.
+  // Shown after buying ("Booking 1004 saved") or if saving fails.
   String _confirmationMessage = '';
+
+  // Worksheet 7: the past bookings, with the same three state variables the
+  // home page uses for its films.
+  List<Booking> _bookings = [];
+  bool _bookingsLoading = true;
+  String _bookingsError = '';
+
+  // Called once when the page is created. It stays synchronous: it only
+  // STARTS the loading method.
+  @override
+  void initState() {
+    super.initState();
+    _loadBookings();
+  }
+
+  // Reads every saved booking from SQLite (highest number first).
+  Future<void> _loadBookings() async {
+    // try runs code that might fail. If it throws, catch runs instead.
+    try {
+      final List<Booking> bookings =
+          await CinemaDatabase.instance.getAllBookings();
+      // mounted is true while the page is still on screen. After an await,
+      // the customer may have left, so check before calling setState.
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _bookings = bookings;
+        _bookingsLoading = false;
+        _bookingsError = '';
+      });
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _bookingsError = 'Could not load bookings: $error';
+        _bookingsLoading = false;
+      });
+    }
+  }
+
+  // Flattens the basket into one line of text, e.g.
+  // "2 x The Odyssey, 1 x The Conjuring 2". join glues the parts together
+  // with a separator. (This is different from the path join in the
+  // database helper.)
+  String _buildSummary(List<BasketItem> items) {
+    final List<String> parts = [];
+    for (final BasketItem item in items) {
+      parts.add('${item.quantity} x ${item.movie.title}');
+    }
+    return parts.join(', ');
+  }
+
+  // Formats a date for display, e.g. "04/11/2026 16:24".
+  // padLeft(2, '0') gives each part two digits, so 5 past 9 shows as 09:05.
+  String _formatDate(DateTime now) {
+    final String day = now.day.toString().padLeft(2, '0');
+    final String month = now.month.toString().padLeft(2, '0');
+    final String hour = now.hour.toString().padLeft(2, '0');
+    final String minute = now.minute.toString().padLeft(2, '0');
+    return '$day/$month/${now.year} $hour:$minute';
+  }
+
+  // Saves the booking FIRST, and only then clears the basket. If saving
+  // fails, the basket is kept so the customer loses nothing.
+  Future<void> _checkout(BasketRepository basket, List<BasketItem> items) async {
+    // Prepare everything before the database work starts.
+    final String summary = _buildSummary(items);
+    final double total = basket.getTotalDue();
+    final String date = _formatDate(DateTime.now());
+
+    try {
+      final CinemaDatabase database = CinemaDatabase.instance;
+      final int bookingNumber = await database.getNextBookingNumber();
+      final Booking booking = Booking(
+        bookingNumber: bookingNumber,
+        summary: summary,
+        total: total,
+        date: date,
+      );
+
+      await database.insertBooking(booking);
+      basket.clear();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _confirmationMessage = 'Booking $bookingNumber saved';
+      });
+      // Reload the list, so the new booking appears at the top.
+      await _loadBookings();
+    } catch (error) {
+      // Never leave a catch around a database write empty. Show the
+      // problem, and the basket stays untouched.
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _confirmationMessage = 'Could not save your booking: $error';
+      });
+    }
+  }
 
   // What the page shows when the basket has nothing in it.
   Widget _buildEmptyState() {
@@ -91,7 +196,8 @@ class _BasketScreenState extends State<BasketScreen> {
 
     // Quantity and ticket type on the first line, then the film in capitals,
     // its screening time and the room, as in the worksheet screenshot.
-    final String details = '${item.quantity} Standard\n'
+    final String details =
+        '${item.quantity} Standard\n'
         '${item.movie.title.toUpperCase()}, '
         '${item.movie.screeningTime}, Southsea Cinema Room';
 
@@ -230,18 +336,91 @@ class _BasketScreenState extends State<BasketScreen> {
           ),
           PrimaryButton(
             label: 'BUY TICKETS',
+            // Worksheet 7: the callback starts _checkout, which handles its
+            // own waiting and its own errors.
             onPressed: () {
-              // Empty the basket and store a thank-you message.
-              // Saved bookings come in a later worksheet.
-              setState(() {
-                basket.clear();
-                _confirmationMessage = 'Thanks, your tickets are booked';
-              });
+              _checkout(basket, items);
             },
           ),
         ],
       ),
     );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
+    );
+  }
+
+  // One saved booking: number and total on the first row, then the summary
+  // and the date.
+  Widget _buildBookingCard(Booking booking) {
+    return Card(
+      color: cinemaSurface,
+      margin: const EdgeInsets.symmetric(vertical: 8.0),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Booking #${booking.bookingNumber}',
+                  style: const TextStyle(
+                    color: cinemaFontWhite,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  '£${booking.total.toStringAsFixed(2)}',
+                  style: const TextStyle(color: cinemaFontWhite),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              booking.summary,
+              style: const TextStyle(color: cinemaFontWhite),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              booking.date,
+              style: const TextStyle(fontSize: 12, color: cinemaFontMuted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // The "PAST BOOKINGS" section under the basket. It chooses between four
+  // states: loading, error, empty, or the list of cards. The cards are
+  // placed straight into this page's Column, because the whole page already
+  // scrolls.
+  Widget _buildPastBookings() {
+    final List<Widget> children = [];
+
+    children.add(const Text('PAST BOOKINGS', style: cinemaHeaderStyle));
+    children.add(const SizedBox(height: 12));
+
+    if (_bookingsLoading) {
+      children.add(const Center(child: CircularProgressIndicator()));
+    } else if (_bookingsError.isNotEmpty) {
+      children.add(Text(_bookingsError));
+    } else if (_bookings.isEmpty) {
+      children.add(
+        const Text(
+          'No bookings yet',
+          style: TextStyle(fontSize: 16, color: cinemaFontMuted),
+        ),
+      );
+    } else {
+      for (final Booking booking in _bookings) {
+        children.add(_buildBookingCard(booking));
+      }
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -258,37 +437,44 @@ class _BasketScreenState extends State<BasketScreen> {
     // Decide what to show: the empty message, or the list of tickets.
     final Widget content;
     if (items.isEmpty) {
-      // After buying, the basket is empty, but we still show the thank-you
-      // message under the empty-basket text.
-      if (_confirmationMessage.isNotEmpty) {
-        content = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildEmptyState(),
-            const SizedBox(height: 12),
-            Text(
-              _confirmationMessage,
-              style: const TextStyle(
-                color: cinemaBrandLight,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        );
-      } else {
-        content = _buildEmptyState();
-      }
+      content = _buildEmptyState();
     } else {
       content = _buildBasketList(basket, items);
     }
 
+    // The whole page, top to bottom: the basket, any message, then the past
+    // bookings.
+    final List<Widget> pageChildren = [];
+    pageChildren.add(content);
+
+    // The message shows whether saving worked or failed. A failed save
+    // keeps the tickets in the basket, so the message must show then too.
+    if (_confirmationMessage.isNotEmpty) {
+      pageChildren.add(const SizedBox(height: 12));
+      pageChildren.add(
+        Text(
+          _confirmationMessage,
+          style: const TextStyle(
+            color: cinemaBrandLight,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      );
+    }
+
+    pageChildren.add(const SizedBox(height: 32));
+    pageChildren.add(_buildPastBookings());
+
     return Scaffold(
       appBar: AppBar(title: const Text(appTitle)),
       drawer: const NavDrawer(),
-      // Scrolls, so long baskets and the buttons stay reachable.
+      // Scrolls, so a long basket and the past bookings stay reachable.
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
-        child: content,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: pageChildren,
+        ),
       ),
     );
   }

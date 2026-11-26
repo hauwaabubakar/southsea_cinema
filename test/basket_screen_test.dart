@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:southsea_cinema/database/cinema_db.dart';
 import 'package:southsea_cinema/models/basket_item.dart';
+import 'package:southsea_cinema/models/booking.dart';
 import 'package:southsea_cinema/models/movie.dart';
 import 'package:southsea_cinema/repositories/basket_repository.dart';
 import 'package:southsea_cinema/views/basket_screen.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-// Worksheet 5, Ex 5: widget tests for the basket page.
+// Worksheet 5, Ex 5 and Worksheet 7, Ex 4: widget tests for the basket page.
 //
 // A fixed sample film priced at £10.00. The basket page doesn't draw
 // posters, so the path never needs to exist.
@@ -21,9 +24,26 @@ const Movie testMovie = Movie(
 );
 
 void main() {
-  // The basket is a singleton, so clear it before every test.
-  setUp(() {
+  // setUp runs before EVERY test. The basket is a singleton, so clear it
+  // first. Then open an EMPTY in-memory database with the real bookings
+  // table (no sample bookings), and hand it to the CinemaDatabase singleton.
+  setUp(() async {
     BasketRepository.instance.clear();
+    sqfliteFfiInit();
+    final Database database = await databaseFactoryFfiNoIsolate.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: CinemaDatabase.instance.createTables,
+      ),
+    );
+    CinemaDatabase.instance.setDatabase(database);
+  });
+
+  // tearDown runs after every test, even a failed one: close the database
+  // so no data leaks into the next test.
+  tearDown(() async {
+    await CinemaDatabase.instance.close();
   });
 
   // Checks the empty state: the message shows and there are no buttons.
@@ -75,24 +95,123 @@ void main() {
     expect(find.text('Your basket is empty'), findsOneWidget);
   });
 
-  // Extra test (not in the worksheet): the page has a BUY TICKETS button,
-  // so this checks it empties the basket and shows the thank-you message.
-  testWidgets('BUY TICKETS empties the basket and shows a confirmation', (
+  // Worksheet 7: checkout must save a numbered booking, clear the basket and
+  // show the booking number.
+  testWidgets('Checkout saves the booking and clears the basket', (
     WidgetTester tester,
   ) async {
-    const BasketItem item = BasketItem(
-      movie: testMovie,
-      quantity: 1,
+    BasketRepository.instance.addItem(
+      const BasketItem(movie: testMovie, quantity: 2),
     );
-    BasketRepository.instance.addItem(item);
-
     await tester.pumpWidget(const MaterialApp(home: BasketScreen()));
 
-    await tester.tap(find.text('BUY TICKETS'));
+    // The database save needs REAL asynchronous work to finish. runAsync
+    // lets it run, then pumpAndSettle waits for the page to redraw.
+    await tester.runAsync(() async {
+      await tester.tap(find.text('BUY TICKETS'));
+      await tester.pumpAndSettle();
+    });
+    await tester.pumpAndSettle();
+
+    // Read the saved bookings in another runAsync call. It returns a
+    // nullable list, so check it before reading.
+    final List<Booking>? bookings = await tester.runAsync(() async {
+      return await CinemaDatabase.instance.getAllBookings();
+    });
+
+    expect(bookings, isNotNull);
+    if (bookings != null) {
+      expect(bookings.length, 1);
+      // An empty table starts at 1001.
+      expect(bookings[0].bookingNumber, 1001);
+      expect(bookings[0].summary, '2 x Test Film');
+      // 2 tickets at £10.00 plus the £4.00 service charge.
+      expect(bookings[0].total, 24.0);
+    }
+    // The assertions check the database, the basket and the screen, not
+    // just a success message.
+    expect(BasketRepository.instance.getItems(), isEmpty);
+    expect(find.text('Booking 1001 saved'), findsOneWidget);
+    expect(find.text('Booking #1001'), findsOneWidget);
+  });
+
+  // To make a save fail on purpose, delete the bookings table first. Every
+  // query on it then throws an error. This only affects this test's
+  // in-memory database.
+  testWidgets('Checkout keeps the basket when saving fails', (
+    WidgetTester tester,
+  ) async {
+    BasketRepository.instance.addItem(
+      const BasketItem(movie: testMovie, quantity: 2),
+    );
+
+    await tester.runAsync(() async {
+      final Database database = await CinemaDatabase.instance.database;
+      await database.execute('DROP TABLE bookings');
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: BasketScreen()));
+    await tester.runAsync(() async {
+      await tester.tap(find.text('BUY TICKETS'));
+      await tester.pumpAndSettle();
+    });
+    await tester.pumpAndSettle();
+
+    // The ticket is still in the basket, and the error is shown.
+    expect(BasketRepository.instance.getItems().length, 1);
+    expect(find.text('2 Tickets'), findsOneWidget);
+    // textContaining matches any Text that includes these words, which is
+    // useful because the full message also contains the database error.
+    expect(find.textContaining('Could not save your booking'), findsOneWidget);
+  });
+
+  // Saved bookings are listed newest first. Checking position proves the
+  // order, which checking that both texts exist would not.
+  testWidgets('BasketScreen lists past bookings newest-first', (
+    WidgetTester tester,
+  ) async {
+    await tester.runAsync(() async {
+      await CinemaDatabase.instance.insertBooking(
+        const Booking(
+          bookingNumber: 1001,
+          summary: '1 x Test Film',
+          total: 14.0,
+          date: '01/01/2026 10:00',
+        ),
+      );
+      await CinemaDatabase.instance.insertBooking(
+        const Booking(
+          bookingNumber: 1002,
+          summary: '2 x Test Film',
+          total: 24.0,
+          date: '02/01/2026 11:00',
+        ),
+      );
+      await tester.pumpWidget(const MaterialApp(home: BasketScreen()));
+      await tester.pumpAndSettle();
+    });
     await tester.pump();
 
-    expect(find.text('Thanks, your tickets are booked'), findsOneWidget);
-    expect(find.text('Your basket is empty'), findsOneWidget);
-    expect(BasketRepository.instance.getItems(), isEmpty);
+    expect(find.text('Booking #1002'), findsOneWidget);
+    expect(find.text('Booking #1001'), findsOneWidget);
+    expect(find.text('2 x Test Film'), findsOneWidget);
+    // getTopLeft gives a widget's position. A smaller vertical coordinate
+    // means that booking is higher up the page.
+    final double newestY = tester.getTopLeft(find.text('Booking #1002')).dy;
+    final double oldestY = tester.getTopLeft(find.text('Booking #1001')).dy;
+    expect(newestY, lessThan(oldestY));
+  });
+
+  // With an empty table, the page shows a message instead of a blank space.
+  testWidgets('BasketScreen shows a message when there are no bookings', (
+    WidgetTester tester,
+  ) async {
+    await tester.runAsync(() async {
+      await tester.pumpWidget(const MaterialApp(home: BasketScreen()));
+      await tester.pumpAndSettle();
+    });
+    await tester.pump();
+
+    expect(find.text('No bookings yet'), findsOneWidget);
   });
 }
