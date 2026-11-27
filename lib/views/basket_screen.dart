@@ -97,7 +97,8 @@ class _BasketScreenState extends State<BasketScreen> {
 
   // Saves the booking FIRST, and only then clears the basket. If saving
   // fails, the basket is kept so the customer loses nothing.
-  Future<void> _checkout(BasketRepository basket, List<BasketItem> items) async {
+  Future<void> _checkout(
+      BasketRepository basket, List<BasketItem> items) async {
     // Prepare everything before the database work starts.
     final String summary = _buildSummary(items);
     final double total = basket.getTotalDue();
@@ -196,8 +197,7 @@ class _BasketScreenState extends State<BasketScreen> {
 
     // Quantity and ticket type on the first line, then the film in capitals,
     // its screening time and the room, as in the worksheet screenshot.
-    final String details =
-        '${item.quantity} Standard\n'
+    final String details = '${item.quantity} Standard\n'
         '${item.movie.title.toUpperCase()}, '
         '${item.movie.screeningTime}, Southsea Cinema Room';
 

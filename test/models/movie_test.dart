@@ -4,7 +4,7 @@ import 'package:southsea_cinema/models/movie.dart';
 void main() {
   group('Movie model tests', () {
     test('creates Movie instance with given properties', () {
-      const movie = Movie(
+      const Movie movie = Movie(
         id: 'test-film',
         title: 'Test Film',
         ageRating: 'PG',
@@ -26,7 +26,7 @@ void main() {
     });
 
     test('formattedPrice shows pound sign and two decimals', () {
-      const movie = Movie(
+      const Movie movie = Movie(
         id: 'price-test',
         title: 'Price Test',
         ageRating: 'U',

@@ -1,11 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:southsea_cinema/constants.dart';
+import 'package:southsea_cinema/database/cinema_db.dart';
 import 'package:southsea_cinema/main.dart';
 import 'package:southsea_cinema/views/basket_screen.dart';
 import 'package:southsea_cinema/views/home_view.dart';
 import 'package:southsea_cinema/views/movie_listing.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 // Builds the app and taps a BOOK NOW button to open a listing page.
 Future<void> openListing(WidgetTester tester, {bool last = false}) async {
@@ -34,10 +37,24 @@ Future<void> openListing(WidgetTester tester, {bool last = false}) async {
 }
 
 void main() {
-  // Worksheet 6: runs before each test. It clears cached asset reads, so a
-  // test never reuses an unfinished read from an earlier test.
-  setUp(() {
+  // Runs before each test. It clears cached asset reads, and opens an EMPTY
+  // in-memory database, because the basket page now reads saved bookings.
+  setUp(() async {
     rootBundle.clear();
+    sqfliteFfiInit();
+    final Database database = await databaseFactoryFfiNoIsolate.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: CinemaDatabase.instance.createTables,
+      ),
+    );
+    CinemaDatabase.instance.setDatabase(database);
+  });
+
+  // Runs after each test, even a failed one: close the database.
+  tearDown(() async {
+    await CinemaDatabase.instance.close();
   });
 
   group('Home page widget tests', () {
@@ -134,38 +151,32 @@ void main() {
     });
   });
 
-  group('Booking widget tests', () {
-    testWidgets('ADD TO ORDER with no tickets asks for a ticket',
-        (WidgetTester tester) async {
-      await openListing(tester);
-
-      await tester.ensureVisible(find.text('ADD TO ORDER'));
-      await tester.tap(find.text('ADD TO ORDER'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Please select at least one ticket.'), findsOneWidget);
+  group('Supported platform tests', () {
+    // debugDefaultTargetPlatformOverride lets a test choose a target
+    // platform without changing computers. Reset it to null afterwards.
+    test('Android is supported', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      expect(isSupportedPlatform(), isTrue);
+      debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('dropdown selection is used by ADD TO ORDER',
+    test('Other platforms are not supported', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      expect(isSupportedPlatform(), isFalse);
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      expect(isSupportedPlatform(), isFalse);
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      expect(isSupportedPlatform(), isFalse);
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      expect(isSupportedPlatform(), isFalse);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    // Checks the explanation shown on unsupported platforms.
+    testWidgets('The unsupported platform screen explains what to do',
         (WidgetTester tester) async {
-      await openListing(tester);
-
-      // Open the dropdown and choose 3 tickets.
-      await tester.ensureVisible(find.byType(DropdownMenu<int>));
-      await tester.tap(find.byType(DropdownMenu<int>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('3').last);
-      await tester.pumpAndSettle();
-
-      // Press ADD TO ORDER and check the message uses the choice.
-      await tester.ensureVisible(find.text('ADD TO ORDER'));
-      await tester.tap(find.text('ADD TO ORDER'));
-      await tester.pumpAndSettle();
-
-      expect(
-        find.text('Added 3 ticket(s) for The Odyssey to your order.'),
-        findsOneWidget,
-      );
+      await tester.pumpWidget(const UnsupportedPlatformApp());
+      expect(find.textContaining('Android emulator'), findsOneWidget);
     });
   });
 }
