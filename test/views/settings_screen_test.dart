@@ -8,6 +8,17 @@ import 'package:southsea_cinema/views/settings_screen.dart';
 // Worksheet 5, Ex 6 and Worksheet 6, Ex 5: widget tests for the settings
 // form, including loading and saving preferences.
 void main() {
+  Finder newsletterSwitchFinder() {
+    final Finder newsletterRow = find.ancestor(
+      of: find.text('Receive news by email'),
+      matching: find.byType(Row),
+    );
+    return find.descendant(
+      of: newsletterRow,
+      matching: find.byType(Switch),
+    );
+  }
+
   // Before every test, use an EMPTY in-memory store instead of the real
   // storage, so tests never read or change a real saved profile.
   setUp(() {
@@ -26,7 +37,8 @@ void main() {
     expect(find.text('My Settings'), findsOneWidget);
     // Address, email and patron number.
     expect(find.byType(TextField), findsNWidgets(3));
-    expect(find.byType(Switch), findsOneWidget);
+    expect(find.byType(SwitchListTile), findsOneWidget);
+    expect(find.byType(Switch), findsNWidgets(2));
     expect(find.text('Receive news by email'), findsOneWidget);
     expect(find.text('CANCEL'), findsOneWidget);
     expect(find.text('SAVE SETTINGS'), findsOneWidget);
@@ -52,10 +64,69 @@ void main() {
     expect(find.text('10 Elm Road, Southsea'), findsOneWidget);
     expect(find.text('alex@example.com'), findsOneWidget);
     expect(find.text('1234'), findsOneWidget);
-    // find.byType(Switch) finds the switch by its type, and
-    // tester.widget<Switch> lets us read its value.
-    final Switch switchWidget = tester.widget<Switch>(find.byType(Switch));
-    expect(switchWidget.value, isTrue);
+    final SwitchListTile themeSwitch =
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile));
+    expect(themeSwitch.value, isTrue);
+  });
+
+  testWidgets('theme choice is committed only when settings are saved', (
+    WidgetTester tester,
+  ) async {
+    final List<ThemeMode> committedThemes = <ThemeMode>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(
+          onThemeChanged: (ThemeMode mode) async {
+            committedThemes.add(mode);
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final Finder themeTile = find.byType(SwitchListTile);
+    expect(tester.widget<SwitchListTile>(themeTile).value, isTrue);
+
+    await tester.tap(find.text('Dark mode'));
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<SwitchListTile>(themeTile).value, isFalse);
+    expect(committedThemes, isEmpty);
+
+    await tester.ensureVisible(find.text('SAVE SETTINGS'));
+    await tester.tap(find.text('SAVE SETTINGS'));
+    await tester.pumpAndSettle();
+
+    expect(committedThemes, <ThemeMode>[ThemeMode.light]);
+  });
+
+  testWidgets('CANCEL discards an unsaved theme choice', (
+    WidgetTester tester,
+  ) async {
+    final List<ThemeMode> committedThemes = <ThemeMode>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(
+          onThemeChanged: (ThemeMode mode) async {
+            committedThemes.add(mode);
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final Finder themeTile = find.byType(SwitchListTile);
+    await tester.tap(find.text('Dark mode'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('CANCEL'));
+    await tester.tap(find.text('CANCEL'));
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<SwitchListTile>(themeTile).value, isTrue);
+    expect(committedThemes, isEmpty);
   });
 
   // Test 3 (updated, Worksheet 6): type, flip the switch, save, then check
@@ -77,7 +148,7 @@ void main() {
     await tester.enterText(patronField, '5678');
 
     // The switch starts off. Tapping it turns it on.
-    final Finder switchFinder = find.byType(Switch);
+    final Finder switchFinder = newsletterSwitchFinder();
     expect(tester.widget<Switch>(switchFinder).value, isFalse);
     await tester.ensureVisible(switchFinder);
     await tester.pumpAndSettle();
@@ -110,8 +181,9 @@ void main() {
     expect(find.text('25 Seaview Road, Southsea'), findsOneWidget);
     expect(find.text('sam@example.com'), findsOneWidget);
     expect(find.text('5678'), findsOneWidget);
-    final Switch reopenedSwitch = tester.widget<Switch>(find.byType(Switch));
-    expect(reopenedSwitch.value, isTrue);
+    final SwitchListTile reopenedThemeSwitch =
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile));
+    expect(reopenedThemeSwitch.value, isTrue);
   });
 
   // Extra test (not in the worksheet): CANCEL throws away what was typed

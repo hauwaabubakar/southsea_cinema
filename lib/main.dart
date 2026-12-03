@@ -1,52 +1,107 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:southsea_cinema/constants.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:southsea_cinema/theme/app_theme.dart';
 import 'package:southsea_cinema/views/home_view.dart';
 import 'package:southsea_cinema/views/basket_screen.dart';
 import 'package:southsea_cinema/views/settings_screen.dart';
 
-// import 'package:southsea_cinema/views/movie_listing.dart';
-// import 'package:southsea_cinema/repositories/movie_repository.dart';
+const String prefThemeMode = 'theme_mode';
 
 void main() {
-  runApp(const SouthseaCinemaApp());
+  runApp(
+    isSupportedPlatform()
+        ? const SouthseaCinemaApp()
+        : const UnsupportedPlatformApp(),
+  );
 }
 
-class SouthseaCinemaApp extends StatelessWidget {
+bool isSupportedPlatform() {
+  return !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+}
+
+class UnsupportedPlatformApp extends StatelessWidget {
+  const UnsupportedPlatformApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24.0),
+            child: Text(
+              'This app requires an Android emulator or Android device.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class SouthseaCinemaApp extends StatefulWidget {
   const SouthseaCinemaApp({super.key});
+
+  @override
+  State<SouthseaCinemaApp> createState() => _SouthseaCinemaAppState();
+}
+
+class _SouthseaCinemaAppState extends State<SouthseaCinemaApp> {
+  ThemeMode _themeMode = ThemeMode.dark;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadThemeMode();
+  }
+
+  Future<void> _loadThemeMode() async {
+    final SharedPreferencesAsync prefs = SharedPreferencesAsync();
+    final String? savedTheme = await prefs.getString(prefThemeMode);
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _themeMode = savedTheme == 'light' ? ThemeMode.light : ThemeMode.dark;
+    });
+  }
+
+  Future<void> _changeThemeMode(ThemeMode mode) async {
+    final SharedPreferencesAsync prefs = SharedPreferencesAsync();
+    await prefs.setString(
+      prefThemeMode,
+      mode == ThemeMode.light ? 'light' : 'dark',
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _themeMode = mode;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Southsea Cinema & Arts Centre',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: cinemaBackground,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: cinemaBrand,
-          primary: cinemaBrand,
-          surface: cinemaSurface,
-        ),
-        // Exercise 1: one shared app bar style for every page.
-        appBarTheme: const AppBarTheme(
-          backgroundColor: cinemaSurface,
-          iconTheme: IconThemeData(color: cinemaBrand),
-          titleTextStyle: cinemaHeaderStyle,
-          elevation: 0,
-        ),
-      ),
+      themeMode: _themeMode,
+      darkTheme: AppTheme.dark,
+      theme: AppTheme.light,
       initialRoute: '/',
       routes: {
         '/': (context) => const HomeView(),
-        // Exercise 3: named routes for the basket and settings pages.
-        '/basket': (context) {
-          return const BasketScreen();
-        },
-        '/settings': (context) {
-          return const SettingsScreen();
-        },
-
-        // '/listing': (context) =>
-        //   MovieListing(movie: MovieRepository().getMovies().first),
+        '/basket': (context) => const BasketScreen(),
+        '/settings': (context) => SettingsScreen(
+              themeMode: _themeMode,
+              onThemeChanged: _changeThemeMode,
+            ),
       },
     );
   }

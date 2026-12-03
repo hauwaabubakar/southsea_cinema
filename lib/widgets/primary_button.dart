@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:southsea_cinema/constants.dart';
 
 // One button style for the whole app: brand colour, squared corners.
 class PrimaryButton extends StatelessWidget {
@@ -14,10 +13,12 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+
     return ElevatedButton(
       style: ElevatedButton.styleFrom(
-        backgroundColor: cinemaBrand,
-        foregroundColor: cinemaFontWhite,
+        backgroundColor: colors.primary,
+        foregroundColor: colors.onPrimary,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.zero, //squared corners
         ),

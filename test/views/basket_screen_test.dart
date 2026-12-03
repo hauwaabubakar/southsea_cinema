@@ -210,8 +210,78 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: BasketScreen()));
       await tester.pumpAndSettle();
     });
+
     await tester.pump();
 
     expect(find.text('No bookings yet'), findsOneWidget);
+  });
+
+  // Worksheet 7, Exercise 6 (Advanced).
+  // Delete the middle film and check that the first and third remain.
+  testWidgets('Deleting the middle film leaves the other two', (
+    WidgetTester tester,
+  ) async {
+    const Movie alpha = Movie(
+      id: 'alpha',
+      title: 'Alpha Film',
+      ageRating: 'PG',
+      runtime: '1h 30m',
+      description: 'The first film.',
+      screeningTime: 'Friday 23 Oct 2026, 20:00',
+      price: 10.0,
+      posterPath: 'assets/images/test.jpg',
+    );
+
+    const Movie beta = Movie(
+      id: 'beta',
+      title: 'Beta Film',
+      ageRating: 'PG',
+      runtime: '1h 30m',
+      description: 'The second film.',
+      screeningTime: 'Friday 23 Oct 2026, 20:00',
+      price: 10.0,
+      posterPath: 'assets/images/test.jpg',
+    );
+
+    const Movie gamma = Movie(
+      id: 'gamma',
+      title: 'Gamma Film',
+      ageRating: 'PG',
+      runtime: '1h 30m',
+      description: 'The third film.',
+      screeningTime: 'Friday 23 Oct 2026, 20:00',
+      price: 10.0,
+      posterPath: 'assets/images/test.jpg',
+    );
+
+    BasketRepository.instance.addItem(
+      const BasketItem(movie: alpha, quantity: 1),
+    );
+
+    BasketRepository.instance.addItem(
+      const BasketItem(movie: beta, quantity: 1),
+    );
+
+    BasketRepository.instance.addItem(
+      const BasketItem(movie: gamma, quantity: 1),
+    );
+
+    await tester.pumpWidget(const MaterialApp(home: BasketScreen()));
+
+    expect(find.byIcon(Icons.delete_outline), findsNWidgets(3));
+
+    await tester.tap(find.byKey(const Key('delete_item_1')));
+    await tester.pump();
+
+    expect(find.byIcon(Icons.delete_outline), findsNWidgets(2));
+    expect(find.textContaining('ALPHA FILM'), findsOneWidget);
+    expect(find.textContaining('BETA FILM'), findsNothing);
+    expect(find.textContaining('GAMMA FILM'), findsOneWidget);
+
+    final List<BasketItem> remaining = BasketRepository.instance.getItems();
+
+    expect(remaining.length, 2);
+    expect(remaining[0].movie.title, 'Alpha Film');
+    expect(remaining[1].movie.title, 'Gamma Film');
   });
 }

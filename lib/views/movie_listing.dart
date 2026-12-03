@@ -31,6 +31,7 @@ class _MovieListingState extends State<MovieListing> {
   Widget build(BuildContext context) {
     // widget.movie reads the film stored in the MovieListing class above.
     final Movie movie = widget.movie;
+    final ColorScheme colors = Theme.of(context).colorScheme;
 
     return Scaffold(
       // Title only. Colours, icon and elevation come from the theme.
@@ -42,14 +43,17 @@ class _MovieListingState extends State<MovieListing> {
         // The lighter box that holds the film details.
         child: Container(
           width: double.infinity,
-          color: cinemaSurface,
+          color: colors.surface,
           padding: const EdgeInsets.all(24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 '${movie.title.toUpperCase()} (${movie.ageRating})',
-                style: cinemaHeaderStyle.copyWith(fontSize: 28),
+                style: cinemaHeaderStyle.copyWith(
+                  color: colors.onSurface,
+                  fontSize: 28,
+                ),
               ),
               const SizedBox(height: 16),
               // The poster, loaded from the path stored in the film.
@@ -59,24 +63,24 @@ class _MovieListingState extends State<MovieListing> {
                 fit: BoxFit.cover,
               ),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Southsea Cinema Room',
-                style: TextStyle(color: cinemaFontWhite),
+                style: TextStyle(color: colors.onSurface),
               ),
               const SizedBox(height: 8),
               Text(
                 movie.screeningTime,
-                style: const TextStyle(color: cinemaFontWhite),
+                style: TextStyle(color: colors.onSurface),
               ),
               const SizedBox(height: 8),
               Text(
                 'Runtime: ${movie.runtime}',
-                style: const TextStyle(color: cinemaFontMuted),
+                style: TextStyle(color: colors.onSurfaceVariant),
               ),
               const SizedBox(height: 16),
               Text(
                 movie.description,
-                style: const TextStyle(color: cinemaFontWhite),
+                style: TextStyle(color: colors.onSurface),
               ),
               const SizedBox(height: 24),
               // LayoutBuilder gives the available width, so the layout can
@@ -85,7 +89,7 @@ class _MovieListingState extends State<MovieListing> {
                 builder: (context, constraints) {
                   final label = Text(
                     'Tickets (${movie.formattedPrice} each)',
-                    style: const TextStyle(color: cinemaFontWhite),
+                    style: TextStyle(color: colors.onSurface),
                   );
                   // Picking a value stores it in _tickets with setState,
                   // so the screen rebuilds.
@@ -156,7 +160,7 @@ class _MovieListingState extends State<MovieListing> {
               const SizedBox(height: 8),
               Text(
                 _message,
-                style: const TextStyle(color: cinemaBrandLight),
+                style: TextStyle(color: colors.tertiary),
               ),
             ],
           ),

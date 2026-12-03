@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:southsea_cinema/constants.dart';
 import 'package:southsea_cinema/database/cinema_db.dart';
 import 'package:southsea_cinema/main.dart';
@@ -38,9 +41,12 @@ Future<void> openListing(WidgetTester tester, {bool last = false}) async {
 
 void main() {
   // Runs before each test. It clears cached asset reads, and opens an EMPTY
-  // in-memory database, because the basket page now reads saved bookings.
+  // in-memory database and preference store, because app pages read saved
+  // bookings and theme settings.
   setUp(() async {
     rootBundle.clear();
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
     sqfliteFfiInit();
     final Database database = await databaseFactoryFfiNoIsolate.openDatabase(
       inMemoryDatabasePath,
@@ -148,6 +154,58 @@ void main() {
       expect(find.byType(MovieListing), findsNothing);
       expect(find.byType(HomeView), findsOneWidget);
       expect(find.text('BOOK NOW'), findsNWidgets(2));
+    });
+  });
+
+  group('Theme mode widget tests', () {
+    testWidgets('theme choice persists when the app is reopened', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(const SouthseaCinemaApp());
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+        ThemeMode.dark,
+      );
+
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('My Settings'));
+      await tester.pumpAndSettle();
+
+      final Finder themeTile = find.byType(SwitchListTile);
+      expect(tester.widget<SwitchListTile>(themeTile).value, isTrue);
+      await tester.tap(find.text('Dark mode'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('SAVE SETTINGS'));
+      await tester.tap(find.text('SAVE SETTINGS'));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+        ThemeMode.light,
+      );
+      final SharedPreferencesAsync prefs = SharedPreferencesAsync();
+      expect(await prefs.getString(prefThemeMode), 'light');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(const SouthseaCinemaApp());
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+        ThemeMode.light,
+      );
+
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('My Settings'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        isFalse,
+      );
     });
   });
 

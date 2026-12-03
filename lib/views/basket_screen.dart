@@ -138,27 +138,29 @@ class _BasketScreenState extends State<BasketScreen> {
 
   // What the page shows when the basket has nothing in it.
   Widget _buildEmptyState() {
-    return const Center(
+    final Color color = Theme.of(context).colorScheme.onSurfaceVariant;
+
+    return Center(
       child: Padding(
-        padding: EdgeInsets.symmetric(vertical: 32.0),
+        padding: const EdgeInsets.symmetric(vertical: 32.0),
         child: Text(
           'Your basket is empty',
-          style: TextStyle(fontSize: 16, color: cinemaFontMuted),
+          style: TextStyle(fontSize: 16, color: color),
         ),
       ),
     );
   }
 
-  // The heading row: Item, Details and Price, in bold white.
+  // The heading row: Item, Details and Price.
   Widget _buildHeadingRow() {
-    const TextStyle headingStyle = TextStyle(
-      color: cinemaFontWhite,
+    final TextStyle headingStyle = TextStyle(
+      color: Theme.of(context).colorScheme.onSurface,
       fontWeight: FontWeight.bold,
       fontSize: 16,
     );
 
-    return const Padding(
-      padding: EdgeInsets.symmetric(vertical: 12.0),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12.0),
       child: Row(
         children: [
           SizedBox(
@@ -187,6 +189,8 @@ class _BasketScreenState extends State<BasketScreen> {
   // One row in the basket: "2 Tickets" in blue, the details, the price,
   // and a blue delete button with a white bin icon.
   Widget _buildLineItem(BasketRepository basket, BasketItem item, int index) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+
     // "1 Ticket" for one, "2 Tickets" for more.
     final String ticketWord;
     if (item.quantity == 1) {
@@ -211,8 +215,8 @@ class _BasketScreenState extends State<BasketScreen> {
             width: _itemColumnWidth,
             child: Text(
               '${item.quantity} $ticketWord',
-              style: const TextStyle(
-                color: cinemaBrand,
+              style: TextStyle(
+                color: colors.secondary,
                 fontWeight: FontWeight.bold,
                 fontSize: 16,
               ),
@@ -221,7 +225,7 @@ class _BasketScreenState extends State<BasketScreen> {
           Expanded(
             child: Text(
               details,
-              style: const TextStyle(color: cinemaFontWhite, fontSize: 16),
+              style: TextStyle(color: colors.onSurface, fontSize: 16),
             ),
           ),
           SizedBox(
@@ -230,20 +234,22 @@ class _BasketScreenState extends State<BasketScreen> {
             child: Text(
               '£${item.lineTotal.toStringAsFixed(2)}',
               textAlign: TextAlign.right,
-              style: const TextStyle(color: cinemaFontWhite, fontSize: 16),
+              style: TextStyle(color: colors.onSurface, fontSize: 16),
             ),
           ),
           SizedBox(
             width: _deleteColumnWidth,
             child: Padding(
               padding: const EdgeInsets.only(left: 8.0),
-              // The Container paints the brand-blue square behind the icon.
+              // The Container paints the themed square behind the icon.
               child: Container(
-                color: cinemaBrand,
+                color: colors.primary,
                 child: IconButton(
-                  icon: const Icon(
+                  // A Key lets a test pick out this exact button.
+                  key: Key('delete_item_$index'),
+                  icon: Icon(
                     Icons.delete_outline,
-                    color: cinemaFontWhite,
+                    color: colors.onPrimary,
                   ),
                   onPressed: () {
                     // Remove this line from the basket, then redraw.
@@ -263,15 +269,16 @@ class _BasketScreenState extends State<BasketScreen> {
   // A reusable row with a label on the left and a value on the right.
   // The final total is shown bold and larger (emphasise: true).
   Widget _buildTotalRow(String label, String value, {bool emphasise = false}) {
+    final Color color = Theme.of(context).colorScheme.onSurface;
     final TextStyle style;
     if (emphasise) {
-      style = const TextStyle(
-        color: cinemaFontWhite,
+      style = TextStyle(
+        color: color,
         fontWeight: FontWeight.bold,
         fontSize: 20,
       );
     } else {
-      style = const TextStyle(color: cinemaFontWhite, fontSize: 16);
+      style = TextStyle(color: color, fontSize: 16);
     }
 
     return Padding(
@@ -292,7 +299,14 @@ class _BasketScreenState extends State<BasketScreen> {
   Widget _buildBasketList(BasketRepository basket, List<BasketItem> items) {
     final List<Widget> children = [];
 
-    children.add(const Text('MY ORDER', style: cinemaHeaderStyle));
+    children.add(
+      Text(
+        'MY ORDER',
+        style: cinemaHeaderStyle.copyWith(
+          color: Theme.of(context).colorScheme.onSurface,
+        ),
+      ),
+    );
     children.add(_buildHeadingRow());
 
     // One row for every line in the basket.
@@ -355,8 +369,10 @@ class _BasketScreenState extends State<BasketScreen> {
   // One saved booking: number and total on the first row, then the summary
   // and the date.
   Widget _buildBookingCard(Booking booking) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+
     return Card(
-      color: cinemaSurface,
+      color: colors.surface,
       margin: const EdgeInsets.symmetric(vertical: 8.0),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -368,26 +384,29 @@ class _BasketScreenState extends State<BasketScreen> {
               children: [
                 Text(
                   'Booking #${booking.bookingNumber}',
-                  style: const TextStyle(
-                    color: cinemaFontWhite,
+                  style: TextStyle(
+                    color: colors.onSurface,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 Text(
                   '£${booking.total.toStringAsFixed(2)}',
-                  style: const TextStyle(color: cinemaFontWhite),
+                  style: TextStyle(color: colors.onSurface),
                 ),
               ],
             ),
             const SizedBox(height: 4),
             Text(
               booking.summary,
-              style: const TextStyle(color: cinemaFontWhite),
+              style: TextStyle(color: colors.onSurface),
             ),
             const SizedBox(height: 4),
             Text(
               booking.date,
-              style: const TextStyle(fontSize: 12, color: cinemaFontMuted),
+              style: TextStyle(
+                fontSize: 12,
+                color: colors.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -400,9 +419,15 @@ class _BasketScreenState extends State<BasketScreen> {
   // placed straight into this page's Column, because the whole page already
   // scrolls.
   Widget _buildPastBookings() {
+    final ColorScheme colors = Theme.of(context).colorScheme;
     final List<Widget> children = [];
 
-    children.add(const Text('PAST BOOKINGS', style: cinemaHeaderStyle));
+    children.add(
+      Text(
+        'PAST BOOKINGS',
+        style: cinemaHeaderStyle.copyWith(color: colors.onSurface),
+      ),
+    );
     children.add(const SizedBox(height: 12));
 
     if (_bookingsLoading) {
@@ -411,9 +436,9 @@ class _BasketScreenState extends State<BasketScreen> {
       children.add(Text(_bookingsError));
     } else if (_bookings.isEmpty) {
       children.add(
-        const Text(
+        Text(
           'No bookings yet',
-          style: TextStyle(fontSize: 16, color: cinemaFontMuted),
+          style: TextStyle(fontSize: 16, color: colors.onSurfaceVariant),
         ),
       );
     } else {
@@ -454,8 +479,8 @@ class _BasketScreenState extends State<BasketScreen> {
       pageChildren.add(
         Text(
           _confirmationMessage,
-          style: const TextStyle(
-            color: cinemaBrandLight,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.tertiary,
             fontWeight: FontWeight.bold,
           ),
         ),
