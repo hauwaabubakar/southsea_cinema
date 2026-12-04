@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:southsea_cinema/models/booking.dart';
+import 'package:southsea_cinema/models/booking_item.dart';
 
 // Worksheet 7, Ex 2: tests for the Booking model, the same three checks the
 // worksheet makes for OrderRecord.
@@ -53,5 +54,33 @@ void main() {
     final Booking restored = Booking.fromMap(row);
     expect(restored.total, 6.0);
     expect(restored.total, isA<double>());
+  });
+
+  test('Booking can hold item snapshots without changing its row mapping', () {
+    const BookingItem item = BookingItem(
+      bookingId: 7,
+      movieId: 'the-odyssey',
+      movieTitle: 'The Odyssey',
+      screeningTime: 'Thursday 22 Oct 2026, 18:00',
+      unitPrice: 7.50,
+      quantity: 2,
+    );
+    const Booking bookingWithItems = Booking(
+      id: 7,
+      bookingNumber: 1010,
+      summary: '2 x The Odyssey',
+      date: '02/01/2026 10:20',
+      total: 19.00,
+      items: <BookingItem>[item],
+    );
+
+    expect(bookingWithItems.items, <BookingItem>[item]);
+    expect(bookingWithItems.toMap(), <String, Object?>{
+      'booking_number': 1010,
+      'summary': '2 x The Odyssey',
+      'date': '02/01/2026 10:20',
+      'total': 19.00,
+      'id': 7,
+    });
   });
 }

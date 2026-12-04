@@ -131,6 +131,7 @@ class _MovieListingState extends State<MovieListing> {
                   }
                 },
               ),
+              
               const SizedBox(height: 16),
               PrimaryButton(
                 label: 'ADD TO ORDER',

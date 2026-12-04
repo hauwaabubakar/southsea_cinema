@@ -33,7 +33,8 @@ void main() {
     final Database database = await databaseFactoryFfiNoIsolate.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
+        onConfigure: CinemaDatabase.instance.configureDatabase,
         onCreate: CinemaDatabase.instance.createTables,
       ),
     );
@@ -118,27 +119,41 @@ void main() {
     final List<Booking>? bookings = await tester.runAsync(() async {
       return await CinemaDatabase.instance.getAllBookings();
     });
+    final List<Map<String, Object?>>? savedItems =
+        await tester.runAsync(() async {
+      final Database database = await CinemaDatabase.instance.database;
+      return await database.query('booking_items');
+    });
 
     expect(bookings, isNotNull);
-    if (bookings != null) {
+    expect(savedItems, isNotNull);
+    if (bookings != null && savedItems != null) {
       expect(bookings.length, 1);
       // An empty table starts at 1001.
       expect(bookings[0].bookingNumber, 1001);
       expect(bookings[0].summary, '2 x Test Film');
       // 2 tickets at £10.00 plus the £4.00 service charge.
       expect(bookings[0].total, 24.0);
+      expect(savedItems, hasLength(1));
+      expect(savedItems.single['booking_id'], bookings.single.id);
+      expect(savedItems.single['movie_id'], testMovie.id);
+      expect(savedItems.single['title'], testMovie.title);
+      expect(savedItems.single['screening_time'], testMovie.screeningTime);
+      expect(savedItems.single['unit_price'], testMovie.price);
+      expect(savedItems.single['quantity'], 2);
     }
     // The assertions check the database, the basket and the screen, not
     // just a success message.
     expect(BasketRepository.instance.getItems(), isEmpty);
     expect(find.text('Booking 1001 saved'), findsOneWidget);
     expect(find.text('Booking #1001'), findsOneWidget);
+    expect(find.text('2 tickets: Test Film'), findsOneWidget);
+    expect(find.text(testMovie.screeningTime), findsOneWidget);
+    expect(find.text('Unit price: £10.00'), findsOneWidget);
   });
 
-  // To make a save fail on purpose, delete the bookings table first. Every
-  // query on it then throws an error. This only affects this test's
-  // in-memory database.
-  testWidgets('Checkout keeps the basket when saving fails', (
+  // An item insert failure must roll back the booking and keep the basket.
+  testWidgets('Checkout keeps the basket when an item save fails', (
     WidgetTester tester,
   ) async {
     BasketRepository.instance.addItem(
@@ -147,7 +162,14 @@ void main() {
 
     await tester.runAsync(() async {
       final Database database = await CinemaDatabase.instance.database;
-      await database.execute('DROP TABLE bookings');
+      await database.execute('''
+        CREATE TRIGGER fail_booking_item_insert
+        BEFORE INSERT ON booking_items
+        WHEN NEW.movie_id = 'test-film'
+        BEGIN
+          SELECT RAISE(ABORT, 'forced item insert failure');
+        END
+      ''');
     });
 
     await tester.pumpWidget(const MaterialApp(home: BasketScreen()));
@@ -163,11 +185,27 @@ void main() {
     // textContaining matches any Text that includes these words, which is
     // useful because the full message also contains the database error.
     expect(find.textContaining('Could not save your booking'), findsOneWidget);
+
+    final List<Map<String, Object?>>? bookings =
+        await tester.runAsync(() async {
+      final Database database = await CinemaDatabase.instance.database;
+      return await database.query('bookings');
+    });
+    final List<Map<String, Object?>>? savedItems =
+        await tester.runAsync(() async {
+      final Database database = await CinemaDatabase.instance.database;
+      return await database.query('booking_items');
+    });
+
+    expect(bookings, isEmpty);
+    expect(savedItems, isEmpty);
   });
 
   // Saved bookings are listed newest first. Checking position proves the
   // order, which checking that both texts exist would not.
-  testWidgets('BasketScreen lists past bookings newest-first', (
+  testWidgets(
+      'BasketScreen lists bookings newest-first and preserves legacy summaries',
+      (
     WidgetTester tester,
   ) async {
     await tester.runAsync(() async {
@@ -195,6 +233,10 @@ void main() {
     expect(find.text('Booking #1002'), findsOneWidget);
     expect(find.text('Booking #1001'), findsOneWidget);
     expect(find.text('2 x Test Film'), findsOneWidget);
+    expect(find.text('1 x Test Film'), findsOneWidget);
+    expect(find.text('£24.00'), findsOneWidget);
+    expect(find.text('£14.00'), findsOneWidget);
+    expect(find.textContaining('Unit price:'), findsNothing);
     // getTopLeft gives a widget's position. A smaller vertical coordinate
     // means that booking is higher up the page.
     final double newestY = tester.getTopLeft(find.text('Booking #1002')).dy;

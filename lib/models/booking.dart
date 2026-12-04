@@ -1,3 +1,5 @@
+import 'package:southsea_cinema/models/booking_item.dart';
+
 //It creates a Booking object using information from a Map factory
 // SQLite generate a unique id automatically.
 
@@ -7,6 +9,7 @@ class Booking {
   final String summary;
   final String date;
   final double total;
+  final List<BookingItem> items;
 
   const Booking({
     this.id,
@@ -14,6 +17,7 @@ class Booking {
     required this.summary,
     required this.date,
     required this.total,
+    this.items = const <BookingItem>[],
   });
 
   // Convert a Booking into a Map.
@@ -34,7 +38,10 @@ class Booking {
   }
 
   // Convert a Map into a Booking.
-  factory Booking.fromMap(Map<String, Object?> map) {
+  factory Booking.fromMap(
+    Map<String, Object?> map, {
+    List<BookingItem> items = const <BookingItem>[],
+  }) {
     final int bookingNumber = map['booking_number'] as int;
     final String summary = map['summary'] as String;
 
@@ -49,6 +56,7 @@ class Booking {
       summary: summary,
       total: total,
       date: date,
+      items: items,
     );
   }
 }

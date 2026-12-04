@@ -1,5 +1,7 @@
 import 'package:path/path.dart';
+import 'package:southsea_cinema/models/basket_item.dart';
 import 'package:southsea_cinema/models/booking.dart';
+import 'package:southsea_cinema/models/booking_item.dart';
 import 'package:sqflite/sqflite.dart';
 
 // Worksheet 7, Ex 3: the one place that talks to SQLite.
@@ -44,16 +46,21 @@ class CinemaDatabase {
     final String filePath = join(folder, fileName);
     final Database db = await openDatabase(
       filePath,
-      version: 1,
+      version: 2,
       // _createDB is passed WITHOUT brackets: we hand over the function
       // itself, and sqflite calls it, only when the file is first created.
+      onConfigure: configureDatabase,
       onCreate: _createDB,
+      onUpgrade: upgradeDatabase,
     );
     return db;
   }
 
-  // Creates the bookings table. Its name has no underscore, so tests can
-  // call it directly to get the same table without the sample bookings.
+  // Creates the v2 tables without adding sample bookings.
+  Future<void> configureDatabase(Database db) async {
+    await db.execute('PRAGMA foreign_keys = ON');
+  }
+
   Future<void> createTables(Database db, int version) async {
     // execute runs SQL that returns no rows. The triple quotes let a Dart
     // string span several lines. The column names match the keys used by
@@ -65,6 +72,32 @@ class CinemaDatabase {
         summary TEXT NOT NULL,
         total REAL NOT NULL,
         date TEXT NOT NULL
+      )
+    ''');
+    await _createBookingItemsTable(db);
+  }
+
+  // Version 1 already has bookings, so the upgrade only adds the child table.
+  Future<void> upgradeDatabase(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2) {
+      await _createBookingItemsTable(db);
+    }
+  }
+
+  Future<void> _createBookingItemsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS booking_items (
+        booking_id INTEGER NOT NULL,
+        movie_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        screening_time TEXT NOT NULL,
+        unit_price REAL NOT NULL,
+        quantity INTEGER NOT NULL,
+        FOREIGN KEY (booking_id) REFERENCES bookings(id)
       )
     ''');
   }
@@ -97,11 +130,31 @@ class CinemaDatabase {
     });
   }
 
-  // Saves one booking and returns the id SQLite gave its row.
-  Future<int> insertBooking(Booking booking) async {
+  // Saves a booking and its purchase snapshots as one database operation.
+  Future<int> insertBooking(
+    Booking booking, {
+    List<BasketItem> basketItems = const <BasketItem>[],
+  }) async {
     final Database db = await database;
-    final int id = await db.insert('bookings', booking.toMap());
-    return id;
+
+    return db.transaction<int>((Transaction transaction) async {
+      final int bookingId =
+          await transaction.insert('bookings', booking.toMap());
+
+      for (final BasketItem basketItem in basketItems) {
+        final BookingItem bookingItem = BookingItem(
+          bookingId: bookingId,
+          movieId: basketItem.movie.id,
+          movieTitle: basketItem.movie.title,
+          screeningTime: basketItem.movie.screeningTime,
+          unitPrice: basketItem.movie.price,
+          quantity: basketItem.quantity,
+        );
+        await transaction.insert('booking_items', bookingItem.toMap());
+      }
+
+      return bookingId;
+    });
   }
 
   // Reads every saved booking, highest booking number first.
@@ -113,11 +166,30 @@ class CinemaDatabase {
       'bookings',
       orderBy: 'booking_number DESC',
     );
+    final List<Map<String, Object?>> itemRecords = await db.query(
+      'booking_items',
+      orderBy: 'rowid ASC',
+    );
 
-    // Turn each row (a Map) into a Booking object.
-    final List<Booking> bookings = [];
+    final Map<int, List<BookingItem>> itemsByBooking =
+        <int, List<BookingItem>>{};
+    for (final Map<String, Object?> row in itemRecords) {
+      final BookingItem item = BookingItem.fromMap(row);
+      itemsByBooking
+          .putIfAbsent(item.bookingId, () => <BookingItem>[])
+          .add(item);
+    }
+
+    // Turn each row (a Map) into a Booking object with its item snapshots.
+    final List<Booking> bookings = <Booking>[];
     for (final Map<String, Object?> row in records) {
-      bookings.add(Booking.fromMap(row));
+      final int bookingId = row['id'] as int;
+      bookings.add(
+        Booking.fromMap(
+          row,
+          items: itemsByBooking[bookingId] ?? const <BookingItem>[],
+        ),
+      );
     }
     return bookings;
   }

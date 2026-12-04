@@ -3,6 +3,7 @@ import 'package:southsea_cinema/constants.dart';
 import 'package:southsea_cinema/database/cinema_db.dart';
 import 'package:southsea_cinema/models/basket_item.dart';
 import 'package:southsea_cinema/models/booking.dart';
+import 'package:southsea_cinema/models/booking_item.dart';
 import 'package:southsea_cinema/repositories/basket_repository.dart';
 import 'package:southsea_cinema/widgets/nav_drawer.dart';
 import 'package:southsea_cinema/widgets/primary_button.dart';
@@ -114,7 +115,7 @@ class _BasketScreenState extends State<BasketScreen> {
         date: date,
       );
 
-      await database.insertBooking(booking);
+      await database.insertBooking(booking, basketItems: items);
       basket.clear();
       if (!mounted) {
         return;
@@ -400,6 +401,33 @@ class _BasketScreenState extends State<BasketScreen> {
               booking.summary,
               style: TextStyle(color: colors.onSurface),
             ),
+            if (booking.items.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              for (final BookingItem item in booking.items)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${item.quantity} tickets: ${item.movieTitle}',
+                        style: TextStyle(
+                          color: colors.onSurface,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      Text(
+                        item.screeningTime,
+                        style: TextStyle(color: colors.onSurfaceVariant),
+                      ),
+                      Text(
+                        'Unit price: £${item.unitPrice.toStringAsFixed(2)}',
+                        style: TextStyle(color: colors.onSurface),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
             const SizedBox(height: 4),
             Text(
               booking.date,
